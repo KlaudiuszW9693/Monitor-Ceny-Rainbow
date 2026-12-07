@@ -11,7 +11,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
@@ -21,6 +21,13 @@ BASE_DIR = Path(__file__).resolve().parent
 STATE_DIR = BASE_DIR / "state"
 STATE_FILE = STATE_DIR / "price.json"
 HISTORY_FILE = STATE_DIR / "history.csv"
+# Strona z wykresem (GitHub Pages serwuje folder docs/).
+DOCS_DIR = BASE_DIR / "docs"
+CHART_DATA_FILE = DOCS_DIR / "data.json"
+
+# Mini-wykres w tresci wiadomosci: ile ostatnich dni i jakimi znakami.
+SPARK_DAYS = 30
+SPARK_CHARS = "▁▂▃▄▅▆▇█"
 
 # Ile razy z rzedu cena moze sie nie znalezc, zanim dostaniesz alert
 MISSING_ALERT_AFTER = 3
@@ -383,6 +390,132 @@ def append_history(key: str, price: float, currency: str) -> None:
         ])
 
 
+def read_history() -> dict[str, list[tuple[datetime, float]]]:
+    """Historia z CSV jako {oferta: [(czas_utc, cena), ...]} posortowana po czasie."""
+    history: dict[str, list[tuple[datetime, float]]] = {}
+    if not HISTORY_FILE.exists():
+        return history
+    with HISTORY_FILE.open(newline="", encoding="utf-8") as handle:
+        for row in csv.reader(handle):
+            if len(row) != 4:
+                continue  # naglowek albo uszkodzona linia
+            try:
+                when = datetime.strptime(row[0], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+                price = float(row[2])
+            except ValueError:
+                continue
+            history.setdefault(row[1], []).append((when, price))
+    for points in history.values():
+        points.sort()
+    return history
+
+
+def price_at(points: list[tuple[datetime, float]], when: datetime) -> float | None:
+    """Cena obowiazujaca w danej chwili - ostatnia zmiana nie pozniejsza niz `when`."""
+    value = None
+    for moment, price in points:
+        if moment > when:
+            break
+        value = price
+    return value
+
+
+def sparkline(points: list[tuple[datetime, float]], now: datetime, days: int = SPARK_DAYS) -> str:
+    """
+    Wykres ze znakow ▁▂▃▄▅▆▇█ - jeden znak na dzien, cena z konca dnia.
+    Dni sprzed pierwszego pomiaru sa pomijane. Skala od min do max z tego okna.
+    """
+    values = []
+    for back in range(days - 1, -1, -1):
+        day_end = (now - timedelta(days=back)).replace(hour=23, minute=59, second=59)
+        value = price_at(points, min(day_end, now))
+        if value is not None:
+            values.append(value)
+    if len(values) < 2:
+        return ""
+    low, high = min(values), max(values)
+    if high - low < 0.005:
+        return SPARK_CHARS[3] * len(values)
+    top = len(SPARK_CHARS) - 1
+    return "".join(SPARK_CHARS[round((v - low) / (high - low) * top)] for v in values)
+
+
+def local_date(moment: datetime) -> str:
+    """Data po polskiemu (czas Warszawy, a gdy brak bazy stref - UTC)."""
+    try:
+        from zoneinfo import ZoneInfo
+        moment = moment.astimezone(ZoneInfo("Europe/Warsaw"))
+    except Exception:
+        pass  # Windows bez pakietu tzdata - zostaje UTC, roznica max. 2 godziny
+    return moment.strftime("%d.%m.%Y")
+
+
+def chart_link(key: str) -> str:
+    """
+    Link do wykresu oferty na GitHub Pages. CHART_URL pozwala podac wlasny adres;
+    bez niego adres wynika z nazwy repozytorium (GitHub Actions ustawia GITHUB_REPOSITORY).
+    """
+    base = cfg("CHART_URL")
+    if not base:
+        repo = cfg("GITHUB_REPOSITORY")
+        if "/" not in repo:
+            return ""
+        owner, name = repo.split("/", 1)
+        base = f"https://{owner.lower()}.github.io/{name}/"
+    return base.rstrip("/") + "/#" + key
+
+
+def history_text(key: str, currency: str, now: datetime) -> str:
+    """Blok do wiadomosci: najnizsza/najwyzsza cena z datami, mini-wykres i link."""
+    points = read_history().get(key, [])
+    lines = []
+    if len(points) >= 2:
+        low = min(points, key=lambda p: (p[1], p[0]))
+        high = max(points, key=lambda p: (p[1], -p[0].timestamp()))
+        lines += [
+            f"Historia od {local_date(points[0][0])} ({len(points) - 1} zmian):",
+            f"Najnizsza: {pln(low[1])} {currency} ({local_date(low[0])})",
+            f"Najwyzsza: {pln(high[1])} {currency} ({local_date(high[0])})",
+        ]
+        spark = sparkline(points, now)
+        if spark:
+            lines.append(f"Ostatnie {SPARK_DAYS} dni: {spark}")
+    link = chart_link(key)
+    if link:
+        lines.append(f"Wykres: {link}")
+    return "\n".join(lines)
+
+
+def write_chart_data(store: dict, active_keys: list[str]) -> None:
+    """
+    Dane dla strony z wykresem (docs/data.json). Bez adresow ofert - tylko to,
+    co i tak jest juz publiczne w state/. Plik jest nadpisywany tylko przy
+    zmianie tresci, zeby nie generowac pustych commitow co 10 minut.
+    """
+    offers = []
+    for key, points in read_history().items():
+        state = store.get(key, {})
+        offers.append({
+            "key": key,
+            "title": state.get("title", "oferta"),
+            "currency": state.get("currency", "PLN"),
+            "active": key in active_keys,
+            "last_check": state.get("last_check_date", ""),
+            "unavailable": state.get("misses", 0) >= MISSING_ALERT_AFTER,
+            "extras": state.get("extras", {}),
+            "points": [[m.strftime("%Y-%m-%dT%H:%M:%SZ"), p] for m, p in points],
+        })
+    # aktywne najpierw, w kazdej grupie najswiezsze na gorze
+    offers.sort(key=lambda o: o["points"][-1][0], reverse=True)
+    offers.sort(key=lambda o: not o["active"])
+
+    content = json.dumps({"offers": offers}, indent=1, ensure_ascii=False) + "\n"
+    if CHART_DATA_FILE.exists() and CHART_DATA_FILE.read_text(encoding="utf-8") == content:
+        return
+    DOCS_DIR.mkdir(parents=True, exist_ok=True)
+    CHART_DATA_FILE.write_text(content, encoding="utf-8")
+
+
 # --------------------------------------------------------------------------- #
 # Powiadomienia
 # --------------------------------------------------------------------------- #
@@ -539,12 +672,14 @@ def check_offer(url: str, state: dict) -> tuple[int, dict]:
         state["last_change"] = state["first_seen"]
         append_history(key, price, currency)
         print(f"  Zapisano cene wyjsciowa: {pln(price)} {currency}")
+        chart = chart_link(key)
         notify(
             "Rainbow: monitoring wystartowal",
             f"Monitoring wystartowal.\n\nOferta: {title}\n"
             f"Cena wyjsciowa: {pln(price)} {currency}\n"
             f"{extras_text}\n{url}\n\n"
-            f"Od teraz dostaniesz wiadomosc przy kazdej zmianie ceny.",
+            + (f"Wykres ceny: {chart}\n\n" if chart else "")
+            + "Od teraz dostaniesz wiadomosc przy kazdej zmianie ceny.",
         )
         return 0, state
 
@@ -568,8 +703,12 @@ def check_offer(url: str, state: dict) -> tuple[int, dict]:
         f"Oferta: {title}\n"
         f"Bylo:  {pln(previous)} {currency}\n"
         f"Jest:  {pln(price)} {currency}\n"
-        f"{extras_text}\n{url}"
+        f"{extras_text}\n"
     )
+    history = history_text(key, currency, now)
+    if history:
+        body += history + "\n\n"
+    body += url
     print(f"  ZMIANA: {pln(previous)} -> {pln(price)} {currency} ({sign}{abs(percent):.1f}%)")
     notify(f"Rainbow {arrow}: {pln(price)} {currency}", body)
     return 0, state
@@ -600,6 +739,11 @@ def check_once() -> int:
         worst = max(worst, code)
 
     save_state(store)
+    try:
+        write_chart_data(store, [offer_key(u) for u in urls])
+    except Exception as exc:
+        # Wykres to dodatek - jego blad nie moze zatrzymac monitoringu.
+        print(f"  ! nie zapisano danych wykresu: {exc}")
     return worst
 
 
@@ -706,6 +850,22 @@ def selftest() -> int:
 
     os.environ["OFFER_URL"] = ""
     assert offer_urls() == []
+
+    # Cena schodkowa i mini-wykres.
+    t = lambda d: datetime(2026, 11, d, 12, tzinfo=timezone.utc)
+    pts = [(t(1), 100.0), (t(5), 80.0), (t(10), 120.0)]
+    assert price_at(pts, t(1) - timedelta(seconds=1)) is None
+    assert price_at(pts, t(4)) == 100.0 and price_at(pts, t(5)) == 80.0
+    spark = sparkline(pts, t(12), days=12)
+    assert len(spark) == 12 and spark[:4] == SPARK_CHARS[4] * 4 and spark[-1] == SPARK_CHARS[-1], spark
+    assert SPARK_CHARS[0] in spark
+    assert sparkline([(t(1), 50.0)], t(1), days=5) == ""
+
+    os.environ["CHART_URL"] = ""
+    os.environ["GITHUB_REPOSITORY"] = "Ktos/Moje-Repo"
+    assert chart_link("abc") == "https://ktos.github.io/Moje-Repo/#abc"
+    os.environ["CHART_URL"] = "https://x.pl/w/"
+    assert chart_link("abc") == "https://x.pl/w/#abc"
     print("selftest OK")
     return 0
 
@@ -719,6 +879,11 @@ def main() -> int:
         return discover()
     if arg in ("--test", "-t"):
         return test_notification()
+    if arg == "--chart":
+        # Odswieza docs/data.json z historii, bez sprawdzania ceny.
+        write_chart_data(load_state(), [offer_key(u) for u in offer_urls()])
+        print(f"Zapisano {CHART_DATA_FILE}")
+        return 0
     if arg in ("--loop", "-l"):
         return loop()
     if arg in ("--help", "-h"):

@@ -198,6 +198,43 @@ dla śledzenia ceny wycieczki nie ma to znaczenia.
 
 ---
 
+## Wykres ceny (strona + skrót w każdej wiadomości)
+
+Każda wiadomość o zmianie ceny ma na końcu blok z historią:
+
+```
+Historia od 23.08.2026 (10 zmian):
+Najnizsza: 3 297 PLN (01.11.2026)
+Najwyzsza: 3 768 PLN (01.11.2026)
+Ostatnie 30 dni: ▁▁██████████▃▃▃▃▃▃▃▃▃▃▃▃▃▃▃▃▃▃
+Wykres: https://<twoj-login>.github.io/<repo>/#<oferta>
+```
+
+Pasek `▁▃█` to jeden znak na dzień: niżej = taniej. Link prowadzi do strony
+z interaktywnym wykresem: najedź (albo dotknij palcem) na wykres, a zobaczysz
+cenę z danego dnia; są też zakresy 1/3/6 miesięcy, rok i tabela wszystkich zmian.
+
+CallMeBot wysyła na WhatsAppa tylko tekst, dlatego obrazek wykresu jest pod
+linkiem, a nie w samej wiadomości.
+
+### Jednorazowo: włącz stronę (GitHub Pages)
+
+1. W repozytorium: **Settings** → w lewej kolumnie **Pages**.
+2. **Source:** `Deploy from a branch`.
+3. **Branch:** `main`, folder **`/docs`** → **Save**.
+4. Po 1–2 minutach na górze tej strony pojawi się adres
+   `https://<twoj-login>.github.io/<repo>/` — to jest strona z wykresem.
+
+Strona pokazuje tylko to, co i tak jest publiczne w `state/`: nazwę hotelu
+i ceny. Linku do oferty na niej nie ma.
+
+Dane wykresu (`docs/data.json`) aktualizuje sam monitor przy każdym sprawdzeniu.
+Lokalnie możesz je odświeżyć bez sprawdzania ceny: `py monitor.py --chart`.
+Jeśli kiedyś przeniesiesz stronę pod inny adres, wpisz go w zmiennej
+`CHART_URL` (Settings → Secrets and variables → Actions → Variables).
+
+---
+
 ## Mail zamiast lub obok WhatsAppa (opcjonalnie)
 
 Skrypt umie wysyłać też maila przez SMTP Twojego serwera pocztowego. Nie musi
@@ -263,4 +300,6 @@ ta, którą monitor faktycznie śledzi. Zapisze też stronę do
 | `.env.example` | wzór konfiguracji z opisem pól |
 | `.github/workflows/monitor.yml` | harmonogram co 10 minut w GitHub Actions |
 | `state/price.json` | ostatnia znana cena (bez adresu oferty) |
-| `state/history.csv` | historia zmian ceny: czas, kwota, waluta |
+| `state/history.csv` | historia zmian ceny: czas, oferta, kwota, waluta |
+| `docs/index.html` | strona z wykresem ceny (GitHub Pages) |
+| `docs/data.json` | dane do wykresu, generowane przez `monitor.py` |

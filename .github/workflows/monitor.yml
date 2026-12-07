@@ -44,6 +44,8 @@ jobs:
           PRICE_LABEL: ${{ vars.PRICE_LABEL }}
           PRICE_SELECTOR: ${{ vars.PRICE_SELECTOR }}
           USE_BROWSER: ${{ vars.USE_BROWSER }}
+          # Adres strony z wykresem. Puste = https://<uzytkownik>.github.io/<repo>/
+          CHART_URL: ${{ vars.CHART_URL }}
           CALLMEBOT_PHONE: ${{ secrets.CALLMEBOT_PHONE }}
           CALLMEBOT_APIKEY: ${{ secrets.CALLMEBOT_APIKEY }}
           SMTP_HOST: ${{ secrets.SMTP_HOST }}
@@ -56,13 +58,14 @@ jobs:
 
       # always() - stan musi sie zapisac takze wtedy, gdy sprawdzenie sie nie udalo.
       # Inaczej licznik nieudanych prob nigdy nie doszedlby do progu alertu.
+      # docs/ to dane strony z wykresem (GitHub Pages).
       - name: Zapisz stan w repo
         if: always()
         run: |
-          if [ -d state ] && [ -n "$(git status --porcelain -- state)" ]; then
+          if [ -d state ] && [ -n "$(git status --porcelain -- state docs)" ]; then
             git config user.name "monitor-ceny"
             git config user.email "actions@github.com"
-            git add state
+            git add state docs
             git commit -m "stan: sprawdzenie ceny $(date -u +%F)"
             git pull --rebase --autostash origin "${GITHUB_REF_NAME}"
             git push

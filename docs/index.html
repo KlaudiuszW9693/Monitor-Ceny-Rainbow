@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Historia ceny – monitor Rainbow</title>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --page:           #f9f9f9;
+    --surface-1:      #ffffff;
+    --text-primary:   #191919;
+    --text-secondary: #666666;
+    --grid:           #e7e7e7;
+    --axis:           #c2c2c2;
+    --border:         rgba(11,11,11,0.10);
+    --series-1:       #257de0;
+    --good:           #006c10;
+    --bad:            #dc3c3d;
+    --wash:           rgba(37,125,224,0.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root {
+      color-scheme: dark;
+      --page:           #0b0b0b;
+      --surface-1:      #191919;
+      --text-primary:   #efefef;
+      --text-secondary: #9c9c9c;
+      --grid:           #303030;
+      --axis:           #474747;
+      --border:         rgba(255,255,255,0.10);
+      --series-1:       #338ced;
+      --good:           #53c556;
+      --bad:            #eb6263;
+      --wash:           rgba(51,140,237,0.14);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  .viz-root {
+    min-height: 100vh; background: var(--page); color: var(--text-primary);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 15px;
+    padding: 20px 16px 40px;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; }
+  .top { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 14px; }
+  .top label { color: var(--text-secondary); font-size: 13px; }
+  select {
+    font: inherit; padding: 7px 10px; border-radius: 8px; max-width: 100%;
+    border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary);
+  }
+  .card {
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+    padding: 20px 20px 12px; margin-bottom: 16px;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; font-weight: 600; }
+  .sub { color: var(--text-secondary); font-size: 13px; margin: 0 0 16px; }
+  .tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px;
+         border: 1px solid var(--border); color: var(--text-secondary); margin-left: 6px; vertical-align: 2px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 12px 36px; margin-bottom: 18px; }
+  .stat .k { color: var(--text-secondary); font-size: 13px; }
+  .stat .v { font-size: 22px; font-weight: 600; }
+  .stat .d { color: var(--text-secondary); font-size: 12px; }
+  .stat.hero .v { font-size: 30px; }
+  .ranges { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; margin-bottom: 4px; }
+  .ranges button {
+    font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 6px; cursor: pointer;
+    border: 1px solid transparent; background: transparent; color: var(--text-secondary);
+  }
+  .ranges button:hover { background: var(--wash); }
+  .ranges button[aria-pressed="true"] { color: var(--text-primary); border-color: var(--border); font-weight: 600; }
+  .chart { position: relative; }
+  .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .chart svg:focus { outline: none; }
+  .chart svg:focus-visible { outline: 2px solid var(--series-1); outline-offset: 4px; border-radius: 4px; }
+  .tick { fill: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .tip {
+    position: absolute; pointer-events: none; background: var(--surface-1); color: var(--text-primary);
+    border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.12); white-space: nowrap; display: none;
+  }
+  .tip strong { font-size: 15px; display: block; }
+  .tip .key { display: inline-block; width: 12px; height: 2px; background: var(--series-1);
+              vertical-align: middle; margin-right: 6px; }
+  .tip .muted { color: var(--text-secondary); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-weight: 500; color: var(--text-secondary); font-size: 13px;
+       border-bottom: 1px solid var(--axis); padding: 6px 8px; }
+  td { padding: 7px 8px; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  @media (max-width: 520px) { table { font-size: 13px; } td, th { padding: 6px 4px; } .card { padding: 16px 14px 10px; }
+    .ranges { gap: 2px; } .ranges button { padding: 4px 6px; } }
+  .down { color: var(--good); }
+  .up { color: var(--bad); }
+  h2 { font-size: 15px; font-weight: 600; margin: 0 0 10px; }
+  .empty { color: var(--text-secondary); padding: 40px 0; text-align: center; }
+  .foot { color: var(--text-secondary); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <div class="wrap">
+    <div class="top">
+      <label for="offer">Oferta</label>
+      <select id="offer"></select>
+    </div>
+
+    <div class="card">
+      <h1 id="title">Ładowanie…</h1>
+      <p class="sub" id="sub"></p>
+      <div class="stats" id="stats"></div>
+      <div class="ranges" role="group" aria-label="Zakres czasu" id="ranges"></div>
+      <div class="chart" id="chart">
+        <div class="tip" id="tip" role="status" aria-live="polite"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Historia zmian</h2>
+      <table>
+        <thead><tr><th>Data</th><th class="num">Cena</th><th class="num">Zmiana</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+
+    <p class="foot">Monitor zapisuje cenę tylko wtedy, gdy się zmienia, dlatego wykres jest schodkowy:
+      cena obowiązuje do następnej zmiany. Czas lokalny przeglądarki.</p>
+  </div>
+</div>
+
+<script>
+(() => {
+  const DAY = 86400000;
+  const RANGES = [
+    ["1 mies.", 30], ["3 mies.", 91], ["6 mies.", 182], ["1 rok", 365], ["Wszystko", 0],
+  ];
+  const MONTHS = ["sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"];
+  const $ = (id) => document.getElementById(id);
+  const svgNS = "http://www.w3.org/2000/svg";
+
+  let offers = [], offer = null, rangeDays = 0;
+
+  const money = (v, cur) =>
+    v.toLocaleString("pl-PL", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 })
+      + " " + (cur === "PLN" ? "zł" : cur);
+  const day = (t) => new Date(t).toLocaleDateString("pl-PL", { day: "numeric", month: "long", year: "numeric" });
+  const dayTime = (t) => new Date(t).toLocaleString("pl-PL",
+    { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+  function el(tag, attrs = {}, text) {
+    const n = tag.startsWith("svg:") ? document.createElementNS(svgNS, tag.slice(4)) : document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+
+  // Cena obowiazujaca w chwili t (ostatnia zmiana <= t).
+  function priceAt(pts, t) {
+    let v = null;
+    for (const p of pts) { if (p.t > t) break; v = p.v; }
+    return v;
+  }
+
+  function endTime(o) {
+    const last = o.pts[o.pts.length - 1].t;
+    if (!o.last_check) return last;
+    const checked = Date.parse(o.last_check + "T23:59:59Z");
+    return Math.max(last, Math.min(Date.now(), checked));
+  }
+
+  function niceStep(span, count) {
+    const raw = span / count, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    for (const m of [1, 2, 2.5, 5, 10]) if (raw <= m * mag) return m * mag;
+    return 10 * mag;
+  }
+
+  // ------------------------------------------------------------------ wybor oferty
+  function fillSelect() {
+    const sel = $("offer");
+    sel.replaceChildren();
+    for (const o of offers) {
+      const from = new Date(o.pts[0].t).toLocaleDateString("pl-PL");
+      const label = `${o.title} · od ${from}` + (o.active ? "" : " (archiwalna)");
+      sel.append(el("option", { value: o.key }, label));
+    }
+    sel.onchange = () => { location.hash = sel.value; };
+  }
+
+  function pickFromHash() {
+    const key = decodeURIComponent(location.hash.slice(1));
+    offer = offers.find((o) => o.key === key) || offers[0];
+    $("offer").value = offer.key;
+    renderOffer();
+  }
+
+  // ------------------------------------------------------------------ naglowek + statystyki
+  function stat(cls, k, v, d) {
+    const box = el("div", { class: "stat " + cls });
+    box.append(el("div", { class: "k" }, k), el("div", { class: "v" }, v));
+    if (d) box.append(el("div", { class: "d" }, d));
+    return box;
+  }
+
+  function renderOffer() {
+    const o = offer, cur = o.currency, pts = o.pts;
+    $("title").textContent = o.title;
+    const tag = o.unavailable ? "cena nieczytelna" : (o.active ? "monitorowana" : "archiwalna");
+    $("title").append(el("span", { class: "tag" }, tag));
+    $("sub").textContent = `Śledzona od ${day(pts[0].t)} · ostatnie sprawdzenie ${o.last_check ? day(Date.parse(o.last_check)) : "–"}`;
+
+    const now = pts[pts.length - 1];
+    const lo = pts.reduce((a, p) => (p.v < a.v ? p : a));
+    const hi = pts.reduce((a, p) => (p.v > a.v ? p : a));
+    const stats = $("stats");
+    stats.replaceChildren(
+      stat("hero", "Cena teraz", money(now.v, cur), "od " + day(now.t)),
+      stat("", "Najniższa", money(lo.v, cur), day(lo.t)),
+      stat("", "Najwyższa", money(hi.v, cur), day(hi.t)),
+      stat("", "Zmian ceny", String(pts.length - 1)),
+    );
+
+    const rows = $("rows");
+    rows.replaceChildren();
+    [...pts].reverse().forEach((p, i, arr) => {
+      const prev = arr[i + 1];
+      const tr = el("tr");
+      tr.append(el("td", {}, dayTime(p.t)), el("td", { class: "num" }, money(p.v, cur)));
+      if (prev) {
+        const d = p.v - prev.v, pct = (d / prev.v) * 100;
+        const sign = d < 0 ? "−" : "+";
+        tr.append(el("td", { class: "num " + (d < 0 ? "down" : "up") },
+          `${d < 0 ? "↓" : "↑"} ${sign}${money(Math.abs(d), cur)} (${sign}${Math.abs(pct).toFixed(1)}%)`));
+      } else {
+        tr.append(el("td", { class: "num" }, "start"));
+      }
+      rows.append(tr);
+    });
+
+    renderRanges();
+    renderChart();
+  }
+
+  function renderRanges() {
+    const box = $("ranges");
+    box.replaceChildren();
+    for (const [label, days] of RANGES) {
+      const b = el("button", { type: "button", "aria-pressed": String(days === rangeDays) }, label);
+      b.onclick = () => { rangeDays = days; renderRanges(); renderChart(); };
+      box.append(b);
+    }
+  }
+
+  // ------------------------------------------------------------------ wykres
+  function renderChart() {
+    const host = $("chart"), tip = $("tip");
+    host.querySelector("svg")?.remove();
+    tip.style.display = "none";
+    const o = offer, cur = o.currency, pts = o.pts;
+
+    const W = Math.max(300, host.clientWidth), H = Math.round(Math.min(420, Math.max(300, W * 0.42)));
+    const M = { top: 20, right: 12, bottom: 30, left: W < 520 ? 62 : 74 };
+    const iw = W - M.left - M.right, ih = H - M.top - M.bottom;
+
+    const t1 = endTime(o);
+    let t0 = rangeDays ? t1 - rangeDays * DAY : pts[0].t;
+    t0 = Math.max(t0, pts[0].t);
+    if (t1 - t0 < DAY) t0 = t1 - DAY;
+
+    // Punkty w oknie: wartosc na poczatku okna, zmiany w srodku, wartosc na koncu.
+    const startV = priceAt(pts, t0) ?? pts[0].v;
+    // Przed pierwszym pomiarem ceny nie znamy - linia zaczyna sie od niego.
+    const seg = [pts[0].t > t0 ? { t: pts[0].t, v: pts[0].v, edge: true } : { t: t0, v: startV, edge: true }];
+    for (const p of pts) if (p.t > t0 && p.t <= t1) seg.push(p);
+    seg.push({ t: t1, v: seg[seg.length - 1].v, edge: true });
+
+    let vmin = Math.min(...seg.map((p) => p.v)), vmax = Math.max(...seg.map((p) => p.v));
+    const pad = Math.max((vmax - vmin) * 0.12, vmax * 0.01, 1);
+    const step = niceStep(vmax - vmin + 2 * pad, 5);
+    let y0 = Math.floor((vmin - pad) / step) * step;
+    const y1 = Math.ceil((vmax + pad) / step) * step;
+
+    const x = (t) => M.left + ((t - t0) / (t1 - t0)) * iw;
+    const y = (v) => M.top + (1 - (v - y0) / (y1 - y0)) * ih;
+    // Pod najnizszym punktem musi sie zmiescic etykieta "Najnizsza" (~30 px).
+    for (let i = 0; i < 3 && y(vmin) > M.top + ih - 30; i++) y0 -= step;
+
+    const svg = el("svg:svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, tabindex: "0", role: "img",
+      "aria-label": `Wykres ceny: ${o.title}. Strzałkami w lewo i w prawo przechodzisz między zmianami ceny.` });
+    host.append(svg);
+
+    // Siatka i os Y
+    for (let v = y0; v <= y1 + step / 2; v += step) {
+      svg.append(el("svg:line", { x1: M.left, x2: W - M.right, y1: y(v), y2: y(v),
+        stroke: v === y0 ? "var(--axis)" : "var(--grid)", "stroke-width": 1 }));
+      svg.append(el("svg:text", { x: M.left - 10, y: y(v) + 4, "text-anchor": "end", class: "tick" }, money(v, cur)));
+    }
+
+    // Os X: miesiace albo (krotkie okno) dni
+    const span = t1 - t0, ticks = [];
+    if (span > 75 * DAY) {
+      const d = new Date(t0); d.setDate(1); d.setHours(0, 0, 0, 0); d.setMonth(d.getMonth() + 1);
+      const every = span > 400 * DAY ? 2 : 1;
+      for (; d.getTime() <= t1; d.setMonth(d.getMonth() + every)) {
+        const lbl = d.getMonth() === 0 ? String(d.getFullYear()) : MONTHS[d.getMonth()];
+        ticks.push([d.getTime(), lbl]);
+      }
+    } else {
+      const every = span > 40 * DAY ? 7 : span > 14 * DAY ? 4 : 1;
+      const d = new Date(t0); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + 1);
+      for (; d.getTime() <= t1; d.setDate(d.getDate() + every))
+        ticks.push([d.getTime(), `${d.getDate()} ${MONTHS[d.getMonth()]}`]);
+    }
+    let lastX = -Infinity;
+    for (const [t, lbl] of ticks) {
+      const xx = x(t);
+      if (xx - lastX < 44 || xx > W - M.right - 10) continue;
+      lastX = xx;
+      svg.append(el("svg:line", { x1: xx, x2: xx, y1: M.top, y2: M.top + ih, stroke: "var(--grid)", "stroke-width": 1 }));
+      svg.append(el("svg:text", { x: xx, y: H - 8, "text-anchor": "middle", class: "tick" }, lbl));
+    }
+
+    // Linia schodkowa
+    let d = `M${x(seg[0].t)},${y(seg[0].v)}`;
+    for (let i = 1; i < seg.length; i++) d += `H${x(seg[i].t)}V${y(seg[i].v)}`;
+    svg.append(el("svg:path", { d, fill: "none", stroke: "var(--series-1)", "stroke-width": 2,
+      "stroke-linejoin": "round", "stroke-linecap": "round" }));
+
+    // Znaczniki zmian (bez sztucznych punktow na krawedziach okna)
+    const changes = seg.filter((p) => !p.edge);
+    for (const p of changes)
+      svg.append(el("svg:circle", { cx: x(p.t), cy: y(p.v), r: 4, fill: "var(--series-1)",
+        stroke: "var(--surface-1)", "stroke-width": 2 }));
+
+    // Najnizsza cena w oknie - etykieta jak na porownywarkach
+    const lowP = seg.reduce((a, p) => (p.v < a.v ? p : a));
+    const lowShown = changes.find((p) => p.v === lowP.v) || lowP;
+    {
+      const lx = x(lowShown.t), ly = y(lowShown.v);
+      svg.append(el("svg:circle", { cx: lx, cy: ly, r: 6, fill: "none", stroke: "var(--series-1)", "stroke-width": 2 }));
+      const txt = `Najniższa: ${money(lowShown.v, cur)}` + (lowShown.edge ? "" : ` · ${day(lowShown.t)}`);
+      const label = el("svg:text", { y: ly + 22, class: "tick", "font-weight": "600", style: "fill: var(--text-primary)" }, txt);
+      svg.append(label);
+      let w = label.getComputedTextLength();
+      if (w > iw - 4) {  // waski ekran - bez daty
+        label.textContent = `Najniższa: ${money(lowShown.v, cur)}`;
+        w = label.getComputedTextLength();
+      }
+      label.setAttribute("x", Math.min(Math.max(lx - w / 2, M.left + 2), W - M.right - w));
+    }
+
+    // Warstwa hover: pionowa linia + tooltip; klawiatura skacze po zmianach
+    const cross = el("svg:line", { y1: M.top, y2: M.top + ih, stroke: "var(--text-secondary)",
+      "stroke-width": 1, "stroke-dasharray": "3 3", visibility: "hidden" });
+    const dot = el("svg:circle", { r: 5, fill: "var(--series-1)", stroke: "var(--surface-1)", "stroke-width": 2, visibility: "hidden" });
+    const hit = el("svg:rect", { x: M.left, y: 0, width: iw, height: H, fill: "transparent" });
+    svg.append(cross, dot, hit);
+
+    function show(t) {
+      t = Math.min(Math.max(t, t0), t1);
+      const v = priceAt(pts, t) ?? startV;
+      const since = [...pts].reverse().find((p) => p.t <= t);
+      const xx = x(t), yy = y(v);
+      cross.setAttribute("x1", xx); cross.setAttribute("x2", xx); cross.setAttribute("visibility", "visible");
+      dot.setAttribute("cx", xx); dot.setAttribute("cy", yy); dot.setAttribute("visibility", "visible");
+
+      const line = el("div");
+      line.append(el("span", { class: "key" }), document.createTextNode(day(t)));
+      tip.replaceChildren(el("strong", {}, money(v, cur)), line);
+      if (since) tip.append(el("div", { class: "muted" }, "cena od " + dayTime(since.t)));
+      tip.style.display = "block";
+      const scale = host.clientWidth / W;
+      const tw = tip.offsetWidth, px = xx * scale;
+      tip.style.left = (px + 14 + tw > host.clientWidth ? px - tw - 14 : px + 14) + "px";
+      tip.style.top = Math.max(0, yy * scale - tip.offsetHeight - 12) + "px";
+    }
+    function hide() {
+      cross.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden");
+      tip.style.display = "none";
+    }
+    hit.addEventListener("pointermove", (e) => {
+      const r = svg.getBoundingClientRect();
+      const px = ((e.clientX - r.left) / r.width) * W;
+      // przyciaganie do zmiany ceny w promieniu 8 px
+      const near = changes.find((p) => Math.abs(x(p.t) - px) <= 8);
+      show(near ? near.t : t0 + ((px - M.left) / iw) * (t1 - t0));
+    });
+    hit.addEventListener("pointerleave", hide);
+
+    let kbd = -1;
+    svg.addEventListener("keydown", (e) => {
+      if (!changes.length || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+      e.preventDefault();
+      kbd = e.key === "ArrowRight" ? Math.min(kbd + 1, changes.length - 1) : Math.max(kbd - 1, 0);
+      show(changes[kbd].t);
+    });
+    svg.addEventListener("blur", () => { kbd = -1; hide(); });
+  }
+
+  // ------------------------------------------------------------------ start
+  let resizeTimer;
+  addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => offer && renderChart(), 120); });
+  addEventListener("hashchange", () => offers.length && pickFromHash());
+
+  fetch("data.json", { cache: "no-cache" })
+    .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then((data) => {
+      offers = (data.offers || []).filter((o) => o.points && o.points.length).map((o) => ({
+        ...o, pts: o.points.map(([t, v]) => ({ t: Date.parse(t), v: Number(v) })),
+      }));
+      if (!offers.length) throw new Error("brak danych");
+      fillSelect();
+      pickFromHash();
+    })
+    .catch((err) => {
+      $("title").textContent = "Brak danych do wykresu";
+      $("chart").append(el("div", { class: "empty" }, "Nie udało się wczytać data.json (" + err.message + ")."));
+    });
+})();
+</script>
+</body>
+</html>
