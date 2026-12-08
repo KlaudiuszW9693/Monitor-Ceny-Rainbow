@@ -4,8 +4,8 @@
    "key": "ca7578f799",
    "title": "Palm Beach Resort Hurghada",
    "currency": "PLN",
-   "active": false,
-   "last_check": "2026-12-07",
+   "active": true,
+   "last_check": "2026-12-08",
    "unavailable": false,
    "extras": {
     "Cena razem": 6704.0,
