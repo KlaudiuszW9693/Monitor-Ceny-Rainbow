@@ -71,11 +71,11 @@
     "extras": {
       "Cena razem": 6704.0,
       "Cena regularna": 3677.0,
-      "Najniższa cena z 30 dni": 3319.0,
+      "Najniższa cena z 30 dni": 3350.0,
       "Zaliczka": 1340.0
     },
     "misses": 0,
-    "last_check_date": "2026-12-10",
+    "last_check_date": "2026-12-11",
     "first_seen": "2026-08-23T19:40:33+00:00",
     "last_change": "2026-12-02T16:01:39+00:00",
     "previous_price": 3350.0
