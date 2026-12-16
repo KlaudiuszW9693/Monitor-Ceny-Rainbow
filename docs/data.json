@@ -5,13 +5,13 @@
    "title": "Palm Beach Resort Hurghada",
    "currency": "PLN",
    "active": true,
-   "last_check": "2026-12-15",
+   "last_check": "2026-12-16",
    "unavailable": false,
    "extras": {
-    "Cena razem": 6704.0,
-    "Cena regularna": 3677.0,
+    "Cena razem": 6802.0,
+    "Cena regularna": 3726.0,
     "Najniższa cena z 30 dni": 3350.0,
-    "Zaliczka": 1340.0
+    "Zaliczka": 1360.0
    },
    "points": [
     [
@@ -57,6 +57,10 @@
     [
      "2026-12-02T16:01:41Z",
      3352.0
+    ],
+    [
+     "2026-12-16T03:56:27Z",
+     3401.0
     ]
    ]
   },
