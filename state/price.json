@@ -70,8 +70,6 @@
     "source": "json-ld",
     "extras": {
       "Cena razem": 6802.0,
-      "Cena regularna": 3726.0,
-      "Najniższa cena z 30 dni": 3350.0,
       "Zaliczka": 1360.0
     },
     "misses": 0,
