@@ -8,10 +8,10 @@
    "last_check": "2026-12-23",
    "unavailable": false,
    "extras": {
-    "Cena razem": 6865.0,
-    "Cena regularna": 3758.0,
+    "Cena razem": 6903.0,
+    "Cena regularna": 3777.0,
     "Najniższa cena z 30 dni": 3350.0,
-    "Zaliczka": 1370.0
+    "Zaliczka": 1380.0
    },
    "points": [
     [
@@ -65,6 +65,10 @@
     [
      "2026-12-23T09:05:42Z",
      3433.0
+    ],
+    [
+     "2026-12-23T16:32:46Z",
+     3452.0
     ]
    ]
   },

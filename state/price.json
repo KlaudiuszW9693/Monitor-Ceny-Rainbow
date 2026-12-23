@@ -65,19 +65,19 @@
   },
   "ca7578f799": {
     "title": "Palm Beach Resort Hurghada",
-    "price": 3433.0,
+    "price": 3452.0,
     "currency": "PLN",
     "source": "json-ld",
     "extras": {
-      "Cena razem": 6865.0,
-      "Cena regularna": 3758.0,
+      "Cena razem": 6903.0,
+      "Cena regularna": 3777.0,
       "Najniższa cena z 30 dni": 3350.0,
-      "Zaliczka": 1370.0
+      "Zaliczka": 1380.0
     },
     "misses": 0,
     "last_check_date": "2026-12-23",
     "first_seen": "2026-08-23T19:40:33+00:00",
-    "last_change": "2026-12-23T09:05:41+00:00",
-    "previous_price": 3401.0
+    "last_change": "2026-12-23T16:32:44+00:00",
+    "previous_price": 3433.0
   }
 }
