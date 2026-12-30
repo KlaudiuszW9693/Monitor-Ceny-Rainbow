@@ -74,7 +74,7 @@
       "Najniższa cena z 30 dni": 3350.0,
       "Zaliczka": 1360.0
     },
-    "misses": 0,
+    "misses": 1,
     "last_check_date": "2026-12-30",
     "first_seen": "2026-08-23T19:40:33+00:00",
     "last_change": "2026-12-28T16:57:35+00:00",
